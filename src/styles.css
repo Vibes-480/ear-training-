@@ -1489,3 +1489,46 @@ code {
     font-size: 0.8rem;
   }
 }
+
+/* ---------- Spoken answers ---------- */
+
+.speak-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-height: 52px;
+}
+.speak-panel.live {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.speak-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.speak-panel.live .speak-dot {
+  background: var(--bad);
+  animation: speak-pulse 1.2s ease-in-out infinite;
+}
+@keyframes speak-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .speak-panel.live .speak-dot {
+    animation: none;
+  }
+}
+.speak-text {
+  font-weight: 500;
+}

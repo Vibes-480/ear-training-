@@ -137,6 +137,7 @@ export function SettingsPage() {
             <option value="buttons">Buttons</option>
             <option value="piano">Piano</option>
             <option value="sing">Singing (where possible)</option>
+            <option value="speak">Speaking: say the answer</option>
           </select>
         </label>
         <label className="field">

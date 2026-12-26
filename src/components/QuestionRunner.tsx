@@ -8,6 +8,8 @@ import { canSing, evaluatePiano, evaluateSung, OTHER } from "../drills/evaluate"
 import { useMic } from "../audio/mic";
 import { NoteStabilizer } from "../audio/pitch";
 import { PitchMeter } from "./PitchMeter";
+import { speechSupported, useSpeech } from "../audio/speech";
+import { matchSpoken, sayHint } from "../drills/spoken";
 import { QuestionStaff, vexKeySig } from "./StaffLazy";
 import { answerPreview } from "../drills/generate";
 import { pick } from "../drills/register";
@@ -193,6 +195,27 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
     answer(evaluateSung(q, n.midi));
   });
 
+  // Speaking: say the answer ("perfect fourth"), or "again" / "next".
+  const [speechMsg, setSpeechMsg] = useState("");
+  const speaking = inputMode === "speak" && speechSupported();
+  useEffect(() => setSpeechMsg(""), [q, partIdx]);
+  const { state: speechState, interim } = useSpeech(speaking && !!q, (alts) => {
+    const h = handlers.current;
+    if (!h.q) return;
+    const part = h.q.parts[h.partIdx];
+    const r = matchSpoken(alts, part.choices, h.q.drill, part.key);
+    if (r.kind === "command") {
+      if (r.command === "replay") h.replay();
+      else if (h.phase === "feedback") h.next();
+      setSpeechMsg("");
+    } else if (r.kind === "answer" && h.phase === "asking") {
+      setSpeechMsg("");
+      h.answer(r.id);
+    } else if (h.phase === "asking") {
+      setSpeechMsg(`Heard “${alts[0] ?? ""}”. ${sayHint(h.q.drill)}`);
+    }
+  });
+
   // Keyboard shortcuts: Space = replay, Enter = check / next, 1–9 = answer.
   const handlers = useRef({ replay, next, checkPiano, answer, phase, partIdx, q, inputMode });
   handlers.current = { replay, next, checkPiano, answer, phase, partIdx, q, inputMode };
@@ -209,7 +232,7 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
         e.preventDefault();
         if (h.phase === "feedback") h.next();
         else if (h.phase === "asking" && h.inputMode === "piano" && h.partIdx === 0) h.checkPiano();
-      } else if (/^[1-9]$/.test(e.key) && h.phase === "asking" && h.q && (h.inputMode === "buttons" || h.partIdx > 0 || !h.q.piano)) {
+      } else if (/^[1-9]$/.test(e.key) && h.phase === "asking" && h.q && (h.inputMode === "buttons" || h.inputMode === "speak" || h.partIdx > 0 || !h.q.piano)) {
         const choice = h.q.parts[h.partIdx].choices[Number(e.key) - 1];
         if (choice) h.answer(choice.id);
       }
@@ -283,11 +306,18 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
           </svg>
           Replay
         </button>
-        {q.piano && partIdx === 0 && phase === "asking" && (
+        {phase === "asking" && partIdx === 0 && (q.piano || speechSupported()) && (
           <div className="segmented" role="tablist" aria-label="Answer with">
-            {(canSing(q) ? (["buttons", "piano", "sing"] as const) : (["buttons", "piano"] as const)).map((m) => (
+            {(
+              [
+                "buttons",
+                ...(q.piano ? (["piano"] as const) : []),
+                ...(canSing(q) ? (["sing"] as const) : []),
+                ...(speechSupported() ? (["speak"] as const) : []),
+              ] as const
+            ).map((m) => (
               <button key={m} type="button" role="tab" aria-selected={inputMode === m} className={inputMode === m ? "on" : ""} onMouseDown={noFocus} onClick={() => setInputMode(m)}>
-                {m === "buttons" ? "Buttons" : m === "piano" ? "Piano" : "Sing"}
+                {m === "buttons" ? "Buttons" : m === "piano" ? "Piano" : m === "sing" ? "Sing" : "Speak"}
               </button>
             ))}
           </div>
@@ -378,6 +408,31 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
         <div className="sing-answer">
           <PitchMeter reading={reading} state={micState} />
           <p className="hint">Hold a steady note for a moment. The app ignores the mic while it is playing.</p>
+        </div>
+      )}
+
+      {speaking && (
+        <div className={`speak-panel ${speechState === "listening" ? "live" : ""}`} role="status">
+          {speechState === "denied" ? (
+            <span className="warn">Microphone blocked for speech. Allow it in your browser's site settings, then reload.</span>
+          ) : speechState === "error" ? (
+            <span className="warn">Speech recognition isn't working right now (it needs an internet connection). Tap the buttons instead.</span>
+          ) : (
+            <>
+              <span className="speak-dot" aria-hidden />
+              <span className="speak-text">
+                {interim ? (
+                  <>
+                    “{interim}”
+                  </>
+                ) : phase === "feedback" ? (
+                  "Say “next” to continue or “again” to hear it again"
+                ) : (
+                  speechMsg || sayHint(q.drill)
+                )}
+              </span>
+            </>
+          )}
         </div>
       )}
 

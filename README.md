@@ -27,7 +27,7 @@ A personal ear-training web app covering intervals, chords, harmony, singing, di
 **Transcribe:** slow down and loop audio files or YouTube videos. Includes a waveform with A–B loops, an octave-down trick for fast passages, a piano and a hum-to-find-the-note meter.
 
 **Answering and feedback**
-- Answer with buttons, the on-screen piano (computer keys `A W S E D F T G Y H U J K`; `Z` and `X` change octave) or by singing.
+- Answer with buttons, the on-screen piano (computer keys `A W S E D F T G Y H U J K`; `Z` and `X` change octave), by singing, or by **speaking**: say "perfect fourth", "dominant seven", "flat seven" or "C sharp". "Again" replays and "next" moves on, so whole sessions can be hands-free. Speaking works in Chrome, Edge and Safari (Chrome sends the audio to Google to transcribe it), not in Firefox.
 - After each answer, **Hear yours** plays what you chose, notes are spelled correctly for the key, the answer is shown on a staff, and intervals come with song references.
 - Settings you can turn on or off: random key, random register, a cadence or drone before each question, song references and a different instrument per question.
 

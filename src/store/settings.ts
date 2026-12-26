@@ -35,7 +35,7 @@ export interface Settings {
   /** Questions per session. */
   sessionLength: number;
   /** Default answer method. */
-  inputMode: "buttons" | "piano" | "sing";
+  inputMode: "buttons" | "piano" | "sing" | "speak";
   theme: "system" | "light" | "dark";
   /** Questions per day to hit the daily goal. */
   dailyGoal: number;
