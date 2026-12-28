@@ -162,10 +162,15 @@ export function CalendarHeatmap({ days, goal }: { days: Record<string, number>; 
   const level = (c: number) => (c <= 0 ? 0 : c >= goal ? 4 : c >= goal * 0.5 ? 3 : c >= goal * 0.25 ? 2 : 1);
   const svgW = weeks * (cell + gap) + 24;
   const svgH = 7 * (cell + gap) + 18;
+  // Month names where a month starts; skip one that would crowd the previous label.
+  let lastLabelAt = -10;
   const months = cols.map((col, i) => {
     const first = new Date(col[0].date + "T12:00:00");
     const prev = i > 0 ? new Date(cols[i - 1][0].date + "T12:00:00") : null;
-    return !prev || prev.getMonth() !== first.getMonth() ? first.toLocaleString(undefined, { month: "short" }) : "";
+    const starts = !prev || prev.getMonth() !== first.getMonth();
+    if (!starts || i - lastLabelAt < 3) return "";
+    lastLabelAt = i;
+    return first.toLocaleString(undefined, { month: "short" });
   });
 
   return (

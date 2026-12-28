@@ -56,6 +56,16 @@ export interface Progress {
   /** Keyed by local date YYYY-MM-DD. */
   days: Record<string, DayStat>;
   sessions: SessionRecord[];
+  /**
+   * The same answers split by how the question was played, e.g. interval
+   * direction: byContext[`${drill}:${part}:${context}`][correctId] = { asked, wrong: { answeredId: n } }
+   */
+  byContext?: Record<string, Record<string, ContextStat>>;
+}
+
+export interface ContextStat {
+  asked: number;
+  wrong: Record<string, number>;
 }
 
 const KEY = "et.progress.v1";
@@ -97,6 +107,8 @@ export interface AttemptInput {
   answeredId: string;
   ms: number;
   at?: number;
+  /** How the question was played, e.g. "asc", "desc" or "harm" for intervals. */
+  context?: string;
 }
 
 /** Pure reducer: returns a new Progress with one answer recorded. */
@@ -147,7 +159,19 @@ export function applyAttempt(p: Progress, a: AttemptInput): Progress {
     },
   };
 
-  return { ...p, items: { ...p.items, [key]: item }, confusions, days };
+  let byContext = p.byContext;
+  if (a.context) {
+    const ck = `${a.drill}:${a.part}:${a.context}`;
+    const table = { ...(byContext?.[ck] ?? {}) };
+    const row = table[a.correctId] ?? { asked: 0, wrong: {} };
+    table[a.correctId] = {
+      asked: row.asked + 1,
+      wrong: ok ? row.wrong : { ...row.wrong, [a.answeredId]: (row.wrong[a.answeredId] ?? 0) + 1 },
+    };
+    byContext = { ...byContext, [ck]: table };
+  }
+
+  return { ...p, items: { ...p.items, [key]: item }, confusions, days, ...(byContext ? { byContext } : {}) };
 }
 
 export function recordAttempt(a: AttemptInput): void {

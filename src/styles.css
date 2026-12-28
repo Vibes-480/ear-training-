@@ -1532,3 +1532,53 @@ code {
 .speak-text {
   font-weight: 500;
 }
+
+/* ---------- Mix-ups ---------- */
+
+.mixup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mixup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.mixup:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.mixup-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mixup-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-top: 4px;
+  max-width: 260px;
+}
+.mixup-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.mixup .btn {
+  flex: none;
+}
+@media (max-width: 420px) {
+  .mixup {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

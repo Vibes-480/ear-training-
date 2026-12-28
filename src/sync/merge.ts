@@ -62,7 +62,21 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     sessions.push(s);
   }
 
-  return { version: 1, items, confusions, days, sessions: sessions.slice(-500) };
+  // Per-context answers: keep the copy of each row that has seen more questions.
+  const byContext: NonNullable<Progress["byContext"]> = {};
+  for (const ck of new Set([...Object.keys(a.byContext ?? {}), ...Object.keys(b.byContext ?? {})])) {
+    const ta = a.byContext?.[ck] ?? {};
+    const tb = b.byContext?.[ck] ?? {};
+    const table: Record<string, { asked: number; wrong: Record<string, number> }> = {};
+    for (const id of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
+      const x = ta[id];
+      const y = tb[id];
+      table[id] = !x ? y : !y ? x : x.asked >= y.asked ? x : y;
+    }
+    byContext[ck] = table;
+  }
+
+  return { version: 1, items, confusions, days, sessions: sessions.slice(-500), ...(Object.keys(byContext).length ? { byContext } : {}) };
 }
 
 /** True when merging `incoming` into `local` would change nothing. */

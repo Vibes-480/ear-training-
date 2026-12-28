@@ -31,7 +31,7 @@ A personal ear-training web app covering intervals, chords, harmony, singing, di
 - After each answer, **Hear yours** plays what you chose, notes are spelled correctly for the key, the answer is shown on a staff, and intervals come with song references.
 - Settings you can turn on or off: random key, random register, a cadence or drone before each question, song references and a different instrument per question.
 
-**Progress:** a practice calendar, accuracy and answer-time trends, a confusion grid ("what you hear it as"), the weakest items first, streaks and a daily goal.
+**Progress:** a practice calendar, accuracy and answer-time trends, the weakest items first, streaks and a daily goal. **Your mix-ups** lists what you mistake for what (e.g. "Minor 6th → you said Perfect 5th, 4 of 10 times"), split by interval direction, with a **Practise this pair** button that drills just those two. A confusion grid shows the full picture, and each session's summary lists that session's mix-ups.
 
 **Your data:** progress lives on your device and can be backed up to a file. Sign in to sync it across devices.
 

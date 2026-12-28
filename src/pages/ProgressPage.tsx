@@ -1,4 +1,9 @@
 import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { audio } from "../audio/engine";
+import { answerTable, canPractisePair, CONTEXT_NAMES, contextsFor, mixups, type Mixup } from "../drills/mixups";
+import { CHORDS, INTERVALS, SCALES } from "../theory/catalog";
+import type { DrillId } from "../drills/types";
 import { CalendarHeatmap, ConfusionGrid, LineChart, type LinePoint } from "../components/charts";
 import { DRILL_INFO } from "../drills/config";
 import { itemLabel, shortLabel } from "../drills/labels";
@@ -50,7 +55,18 @@ function lastDays(n: number): string[] {
 
 const shortDate = (k: string) => new Date(k + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
+function orderOf(drill: string, id: string): number {
+  const list = drill === "intervals" ? INTERVALS : drill === "chords" ? CHORDS : drill === "scales" ? SCALES : null;
+  if (list) {
+    const i = list.findIndex((x) => x.id === id);
+    return i < 0 ? 999 : i;
+  }
+  const n = Number(id.replace(/[^\d]/g, ""));
+  return isNaN(n) ? 999 : n + (id.startsWith("b") ? -0.5 : id.startsWith("#") ? 0.5 : 0);
+}
+
 export function ProgressPage() {
+  const navigate = useNavigate();
   const p = useProgress();
   const settings = useSettings();
   const [msg, setMsg] = useState<string | null>(null);
@@ -128,30 +144,35 @@ export function ProgressPage() {
     return out.sort((a, b) => a.weakness - b.weakness);
   }, [p, drill, part]);
 
+  const contexts = useMemo(() => (drill === "all" || !part ? [] : contextsFor(p, drill, part)), [p, drill, part]);
+  const [ctxSel, setCtxSel] = useState<string>("");
+  const ctx = contexts.includes(ctxSel) ? ctxSel : "";
+
   const confusionData = useMemo(() => {
     if (drill === "all" || !part) return null;
-    const prefix = `${drill}:${part}:`;
-    const asked: Record<string, number> = {};
-    const correct: Record<string, number> = {};
-    const ids: string[] = [];
-    for (const [key, stat] of Object.entries(p.items)) {
-      if (!key.startsWith(prefix)) continue;
-      const id = key.slice(prefix.length);
-      ids.push(id);
-      asked[id] = stat.attempts;
-      correct[id] = stat.correct;
-    }
-    // Keep a stable musical order where the ids are numeric (notes, inversions) or catalog-ordered.
-    ids.sort((a, b) => (isNaN(Number(a)) || isNaN(Number(b)) ? 0 : Number(a) - Number(b)));
+    const t = answerTable(p, drill, part, ctx || undefined);
+    const ids = Object.keys(t.asked).filter((id) => t.asked[id] > 0);
+    // Musical order: catalog order for named items, numeric order for notes and inversions.
+    ids.sort((a, b) => orderOf(drill, a) - orderOf(drill, b));
     return {
       ids,
-      asked,
-      correct,
-      confusions: p.confusions[`${drill}:${part}`] ?? {},
+      asked: t.asked,
+      correct: t.correct,
+      confusions: t.wrong,
       short: (id: string) => shortLabel(drill, part, id),
       long: (id: string) => itemLabel(drill, part, id),
     };
-  }, [p, drill, part]);
+  }, [p, drill, part, ctx]);
+
+  const mix = useMemo(() => (drill === "all" || !part ? [] : mixups(p, drill, part, ctx || undefined)), [p, drill, part, ctx]);
+
+  const practisePair = (m: Mixup) => {
+    void audio.unlock();
+    const q = new URLSearchParams({ only: `${m.correctId},${m.answeredId}`, go: "1" });
+    if (ctx) q.set("dir", ctx);
+    q.set("part", part);
+    navigate(`/drill/${drill}?${q.toString()}`);
+  };
 
   const heat = useMemo(() => Object.fromEntries(Object.entries(p.days).map(([k, v]) => [k, v.questions])), [p.days]);
   const today = p.days[localDay()];
@@ -245,9 +266,53 @@ export function ProgressPage() {
                   ))}
                 </div>
               )}
+              <section className="card">
+                <h2 className="card-title">Your mix-ups</h2>
+                {contexts.length > 1 && (
+                  <div className="chips" style={{ marginBottom: 12 }} role="tablist" aria-label="How it was played">
+                    <button type="button" className={`chip ${!ctx ? "on" : ""}`} onClick={() => setCtxSel("")}>
+                      All
+                    </button>
+                    {contexts.map((c) => (
+                      <button key={c} type="button" className={`chip ${ctx === c ? "on" : ""}`} onClick={() => setCtxSel(c)}>
+                        {CONTEXT_NAMES[c] ?? c}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {mix.length === 0 ? (
+                  <p className="muted">{ctx ? "No mix-ups when played this way. Nice." : "No mix-ups yet. Wrong answers will show up here, with what you heard them as."}</p>
+                ) : (
+                  <ul className="mixup-list">
+                    {mix.slice(0, 10).map((m) => (
+                      <li key={m.correctId + ">" + m.answeredId} className="mixup">
+                        <div className="mixup-text">
+                          <span>
+                            <strong>{itemLabel(drill, part, m.correctId)}</strong>
+                            <span className="muted"> → you said </span>
+                            <strong>{itemLabel(drill, part, m.answeredId)}</strong>
+                          </span>
+                          <span className="muted small">
+                            {m.count} of {m.asked} time{m.asked === 1 ? "" : "s"} ({Math.round(m.share * 100)}%)
+                          </span>
+                          <span className="mixup-bar" aria-hidden>
+                            <span style={{ width: `${Math.round(m.share * 100)}%` }} />
+                          </span>
+                        </div>
+                        {canPractisePair(drill as DrillId, part) && (
+                          <button type="button" className="btn small" onClick={() => practisePair(m)}>
+                            Practise this pair
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
               {confusionData && (
                 <section className="card">
-                  <h2 className="card-title">What you mix up</h2>
+                  <h2 className="card-title">What you mix up{ctx ? ` (${(CONTEXT_NAMES[ctx] ?? ctx).toLowerCase()})` : ""}</h2>
                   <p className="muted small">Each row is what was played. Numbers are the % of times you answered each column. The diagonal is correct.</p>
                   <ConfusionGrid data={confusionData} />
                 </section>

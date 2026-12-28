@@ -10,6 +10,7 @@ import { NoteStabilizer } from "../audio/pitch";
 import { PitchMeter } from "./PitchMeter";
 import { speechSupported, useSpeech } from "../audio/speech";
 import { matchSpoken, sayHint } from "../drills/spoken";
+import { CONTEXT_NAMES } from "../drills/mixups";
 import { QuestionStaff, vexKeySig } from "./StaffLazy";
 import { answerPreview } from "../drills/generate";
 import { pick } from "../drills/register";
@@ -24,6 +25,8 @@ export interface SessionResult {
   correct: number;
   /** Missed items: label -> count */
   missed: Record<string, number>;
+  /** What you mistook for what this session: "Minor 6th → Perfect 5th" -> count */
+  mixups?: Record<string, number>;
 }
 
 interface Props {
@@ -130,11 +133,20 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
     previous.current = question.parts[0].answer;
     setResult((r) => {
       const missed = { ...r.missed };
+      const mix = { ...(r.mixups ?? {}) };
       if (!allCorrect) {
         const label = question.parts.map((p) => p.choices.find((c) => c.id === p.answer)?.label ?? p.answer).join(", ");
         missed[label] = (missed[label] ?? 0) + 1;
+        question.parts.forEach((p, i) => {
+          const said = allPicks[i];
+          if (said === p.answer || said === OTHER) return;
+          const name = (id: string) => p.choices.find((c) => c.id === id)?.label ?? id;
+          const dir = question.drill === "intervals" && question.meta?.direction ? ` (${CONTEXT_NAMES[question.meta.direction].toLowerCase()})` : "";
+          const key = `${name(p.answer)}${dir} → ${name(said)}`;
+          mix[key] = (mix[key] ?? 0) + 1;
+        });
       }
-      return { n: r.n + 1, correct: r.correct + (allCorrect ? 1 : 0), missed };
+      return { n: r.n + 1, correct: r.correct + (allCorrect ? 1 : 0), missed, mixups: mix };
     });
     setPhase("feedback");
     if (allCorrect && getSettings().autoAdvance) advanceTimer.current = window.setTimeout(() => nextRef.current(), 1100);
@@ -144,7 +156,7 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
     if (phase !== "asking" || !q) return;
     const part = q.parts[partIdx];
     const ms = Math.max(0, performance.now() - askedAt.current);
-    recordAttempt({ drill: q.drill, part: part.key, correctId: part.answer, answeredId: answerId, ms });
+    recordAttempt({ drill: q.drill, part: part.key, correctId: part.answer, answeredId: answerId, ms, context: q.drill === "intervals" ? q.meta?.direction : undefined });
     const nextPicks = [...picks, answerId];
     setPicks(nextPicks);
     if (partIdx + 1 < q.parts.length) {
@@ -470,6 +482,7 @@ export function QuestionRunner({ title, total, makeQuestion, onExit, exitLabel =
 export function SessionSummary({ result, children }: { result: SessionResult; children?: ReactNode }) {
   const pct = result.n ? Math.round((result.correct / result.n) * 100) : 0;
   const missed = Object.entries(result.missed).sort((a, b) => b[1] - a[1]);
+  const mixed = Object.entries(result.mixups ?? {}).sort((a, b) => b[1] - a[1]);
   return (
     <>
       <h1>Session done</h1>
@@ -479,7 +492,30 @@ export function SessionSummary({ result, children }: { result: SessionResult; ch
           {result.correct} of {result.n} correct
         </span>
       </div>
-      {missed.length > 0 ? (
+      {mixed.length > 0 && (
+        <section className="card">
+          <h2 className="card-title">What you mixed up</h2>
+          <ul className="plain-list">
+            {mixed.map(([label, n]) => {
+              const [played, said] = label.split(" → ");
+              return (
+                <li key={label}>
+                  <span>
+                    <strong>{played}</strong>
+                    <span className="muted"> → you said </span>
+                    <strong>{said}</strong>
+                  </span>
+                  <span className="muted">{n}×</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="hint" style={{ marginTop: 8 }}>
+            See all your mix-ups, and practise any pair on its own, under Progress.
+          </p>
+        </section>
+      )}
+      {missed.length > 0 && mixed.length === 0 ? (
         <section className="card">
           <h2 className="card-title">Worth another look</h2>
           <ul className="plain-list">
@@ -491,9 +527,9 @@ export function SessionSummary({ result, children }: { result: SessionResult; ch
             ))}
           </ul>
         </section>
-      ) : (
+      ) : missed.length === 0 ? (
         <p className="lede">A perfect session.</p>
-      )}
+      ) : null}
       <div className="row-buttons">{children}</div>
     </>
   );

@@ -11,6 +11,9 @@ import { recordSession } from "../store/progress";
 import { getSettings, useSettings } from "../store/settings";
 import { renderSongRefs } from "../components/SongRefs";
 import { findLevel, findModule, moduleConfigs } from "../drills/packs";
+import { itemLabel } from "../drills/labels";
+import { mainItems } from "../drills/items";
+import { CONTEXT_NAMES } from "../drills/mixups";
 import { recordLevel } from "../store/curriculum";
 
 type Phase = "setup" | "running" | "summary";
@@ -40,10 +43,18 @@ export function DrillPage() {
   const [savingPreset, setSavingPreset] = useState(false);
 
   // A preset runs with its own options, leaving the drill's saved options alone.
-  const effective: DrillConfigs = useMemo(
-    () => (fixed ? moduleConfigs(fixed) : preset && drill ? { ...cfgs, [drill]: preset.config } : cfgs),
-    [fixed, preset, drill, cfgs],
-  );
+  // "Practise this pair" from the mix-ups list: just those items, your other options kept.
+  const only = params.get("only")?.split(",").filter(Boolean) ?? null;
+  const onlyDir = params.get("dir");
+  const pair = only && only.length >= 2 && drill ? only : null;
+
+  const effective: DrillConfigs = useMemo(() => {
+    if (fixed) return moduleConfigs(fixed);
+    if (preset && drill) return { ...cfgs, [drill]: preset.config };
+    if (pair && drill) return withOnly(cfgs, drill, pair, onlyDir, params.get("part"));
+    return cfgs;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixed, preset, drill, cfgs, pair?.join(","), onlyDir]);
 
   const makeQuestion = useCallback(
     (_i: number, previous?: string) => {
@@ -80,7 +91,8 @@ export function DrillPage() {
   const info = DRILL_INFO[drill];
   const problem = configProblem(drill, effective);
   const drillPresets = presets.filter((p) => p.drill === drill);
-  const title = fixed ? fixed.title : preset ? preset.name : info.title;
+  const pairTitle = pair ? `Practise: ${pair.map((id) => itemLabel(drill, params.get("part") ?? mainItems(drill, cfgs).part, id)).join(" vs ")}` : null;
+  const title = fixed ? fixed.title : preset ? preset.name : pairTitle ?? info.title;
   const total = level ? level.questions : settings.sessionLength;
   const backTo = level ? "/learn" : packModule ? "/packs" : "/";
 
@@ -146,11 +158,17 @@ export function DrillPage() {
       </Link>
       <h1>{title}</h1>
       <p className="lede">
-        {fixed ? fixed.blurb : preset ? `Preset for ${info.title.toLowerCase()}` : info.blurb}
+        {fixed
+          ? fixed.blurb
+          : preset
+            ? `Preset for ${info.title.toLowerCase()}`
+            : pair
+              ? `Just the two you mix up${onlyDir ? `, ${(CONTEXT_NAMES[onlyDir] ?? onlyDir).toLowerCase()}` : ""}. Your saved options aren't changed.`
+              : info.blurb}
         {level && ` · ${level.questions} questions, ${Math.round(level.pass * 100)}% to pass`}
       </p>
 
-      {!fixed && (drillPresets.length > 0 || preset) && (
+      {!fixed && !pair && (drillPresets.length > 0 || preset) && (
         <section className="card">
           <h2 className="card-title">Presets</h2>
           <div className="chips">
@@ -192,7 +210,7 @@ export function DrillPage() {
         </section>
       )}
 
-      {!preset && !fixed && (
+      {!preset && !fixed && !pair && (
         <section className="card">
           <h2 className="card-title">What to practise</h2>
           <DrillOptions drill={drill} />
@@ -233,4 +251,28 @@ export function DrillPage() {
       </div>
     </div>
   );
+}
+
+/** Drill options limited to the given items (and interval direction), for practising a mix-up. */
+export function withOnly(cfgs: DrillConfigs, drill: DrillId, ids: string[], dir: string | null, part?: string | null): DrillConfigs {
+  switch (drill) {
+    case "intervals": {
+      const dirs = (["asc", "desc", "harm"] as const).filter((d) => d === dir);
+      return { ...cfgs, intervals: { ...cfgs.intervals, enabled: ids, directions: dirs.length ? [...dirs] : cfgs.intervals.directions } };
+    }
+    case "chords":
+      return { ...cfgs, chords: { ...cfgs.chords, enabled: ids, askInversion: false } };
+    case "scales":
+      return { ...cfgs, scales: { ...cfgs.scales, enabled: ids } };
+    case "pitch":
+      return { ...cfgs, pitch: { ...cfgs.pitch, enabled: ids.map(Number).filter((n) => !isNaN(n)) } };
+    case "functional": {
+      const t = (part === "major" || part === "minor" ? part : mainItems("functional", cfgs).part) as "major" | "minor";
+      return { ...cfgs, functional: { ...cfgs.functional, tonalities: [t], [t]: ids, notes: 1 } };
+    }
+    case "chordtones":
+      return { ...cfgs, chordtones: { ...cfgs.chordtones, tones: ids } };
+    default:
+      return cfgs;
+  }
 }
